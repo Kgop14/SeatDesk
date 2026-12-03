@@ -1,0 +1,2 @@
+const API='http://127.0.0.1:8000';
+function request(path,method='GET',body=null,auth=false){const headers={};if(body!==null)headers['Content-Type']='application/json';if(auth&&token())headers.Authorization='Bearer '+token();return fetch(API+path,{method,headers,body:body===null?undefined:JSON.stringify(body)}).then(res=>res.json().then(data=>{if(!res.ok)throw new Error(typeof data.detail==='string'?data.detail:'Request failed ('+res.status+')');return data;}));}
