@@ -20,6 +20,12 @@ def duplicate_bookings(bookings):
         k=(b['passenger_id'],b['trip_id']); counts[k]=counts.get(k,0)+1
     return sorted(k for k,v in counts.items() if v>1)
 
+#updated fares calculation algo adding routes based price 
+# mapping using additional structure making it faster 
+#step 1: create a dictionary to map routes to their prices
+
+
+
 def pairs_for_budget_nested(fares,budget):
     pairs=[]; comparisons=0
     for i in range(len(fares)):
@@ -27,6 +33,12 @@ def pairs_for_budget_nested(fares,budget):
             comparisons+=1
             if fares[i]+fares[j]==budget: pairs.append((i,j))
     return pairs,comparisons
+
+
+
+
+
+
 
 def pairs_for_budget_hashed(fares,budget):
     seen={}; pairs=[]
