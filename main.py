@@ -22,7 +22,22 @@ from typing import Literal
 
 ROOT = Path(__file__).resolve().parent
 app = FastAPI(title='SeatDesk API')
-app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5500'], allow_methods=['*'], allow_headers=['*'])
+import os
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        origin.strip()
+        for origin in os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:5500,https://seat-desk-tau.vercel.app"
+        ).split(",")
+        if origin.strip()
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 @contextmanager
 def db():
     c=engine.raw_connection(); c.driver_connection.row_factory=sqlite3.Row
