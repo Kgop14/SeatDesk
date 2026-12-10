@@ -1,17 +1,69 @@
 # SeatDesk
 
-## Run
+SeatDesk is a full-stack bus reservation and operations application built with Python, FastAPI, SQLAlchemy, SQLite, HTML, CSS and JavaScript. It supports trip discovery, role-based authentication, seat holds, booking confirmation, cancellation and refunds, operator reporting, timetable merging, mock AI trip search and advisory search.
+
+## Live deployment
+
+| Resource | URL |
+|---|---|
+| Frontend (Vercel) | https://seat-desk-tau.vercel.app |
+| Backend (Railway) | https://seatdesk-production-9b638b9e.up.railway.app |
+| Swagger API documentation | https://seatdesk-production-9b638b9e.up.railway.app/docs |
+| Health endpoint | https://seatdesk-production-9b638b9e.up.railway.app/health |
+| GitHub repository | https://github.com/Kgop14/SeatDesk |
+
+### Demo accounts
+
+All seeded accounts use the public assignment demo password `SeatDesk@2026`.
+
+| Role | Email |
+|---|---|
+| Passenger | `aarav@mail.test` |
+| Passenger | `diya@mail.test` |
+| Operator | `ops.manager@seatdesk.test` |
+| Operator | `ops.lead@seatdesk.test` |
+| Conductor | `conductor.one@seatdesk.test` |
+| Conductor | `conductor.two@seatdesk.test` |
+
+The deterministic seed contains 20 users, 10 routes, 50 trips, 110 bookings and 102 ledger entries. These are demo credentials, not production accounts.
+
+## Project structure
+
+| File or directory | Purpose |
+|---|---|
+| `main.py` | FastAPI application and API endpoints |
+| `db.py` | SQLAlchemy engine, sessions and SQLite foreign-key enforcement |
+| `models.py` | Relational database models |
+| `seed_data.py` | Deterministic assignment data |
+| `init_db.py` | Non-destructive database initialization for deployment |
+| `load_seed.py` | Destructive reset and seed loader for local testing |
+| `verify.py` | Automated verification |
+| `mock_llm.py` | Offline mock model |
+| `advisories.py` | Advisory data and search support |
+| `sql/` | SQL reporting queries |
+| `web/` | Browser frontend |
+| `web/js/api.js` | Frontend API configuration and requests |
+| `.env.example` | Environment configuration template |
+| `requirements.txt` | Python dependencies |
+
+## Local setup
 
 Windows PowerShell, from the repository root (Python 3.11–3.13 recommended):
 
 ```powershell
-py -m venv .venv
+git clone https://github.com/Kgop14/SeatDesk.git
+cd SeatDesk
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
-python load_seed.py
+python init_db.py
 python -m uvicorn main:app --port 8000
 ```
+
+For local API testing, set the API base URL in `web/js/api.js` to `http://127.0.0.1:8000` (restore the Railway URL before deploying to Vercel).
+
+If PowerShell blocks virtual environment activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned` and retry.
 
 In a second terminal from the repository root:
 
@@ -28,6 +80,69 @@ To repeat automated verification, stop the server and run `python verify.py`. Th
 ## Configuration
 
 `DATABASE_URL` defaults to `sqlite:///./seatdesk.db`. `JWT_SECRET` is a development-only signing key; replace it for non-demo use. `JWT_EXPIRE_MINUTES` defaults to 60. `LLM_MODE=mock` uses the supplied offline model; `GEMINI_API_KEY` is blank. Optional hosted database and model integrations are not implemented; this build intentionally uses SQLite and mock mode. The API uses the SQLAlchemy engine with SQLite-specific transactional SQL. A PostgreSQL port would need to replace that SQL and reset sequences after inserting explicit IDs. Booking rules use the fixed desk clock; JWT expiry uses real time.
+
+### Environment variables
+
+| Variable | Value / purpose |
+|---|---|
+| `DATABASE_URL` | `sqlite:///./seatdesk.db` (default) |
+| `JWT_SECRET` | Set a strong private signing key; never commit it |
+| `JWT_EXPIRE_MINUTES` | `60` |
+| `LLM_MODE` | `mock` |
+| `GEMINI_API_KEY` | Blank in mock mode |
+| `CORS_ORIGINS` | `https://seat-desk-tau.vercel.app,http://localhost:5500` for Railway |
+
+Generate a private JWT signing key with `python -c "import secrets; print(secrets.token_hex(32))"`. Keep `.env`, database files and JWT tokens out of Git.
+
+## Deployment instructions
+
+### Railway backend
+
+Connect the GitHub repository and configure the backend environment variables above. Set the recommended custom start command to:
+
+```bash
+python init_db.py && uvicorn main:app --host 0.0.0.0 --port $PORT
+```
+
+`init_db.py` creates missing tables and seeds an empty database without dropping existing tables. It skips seeding when users already exist; this does not guarantee that every other table is populated. The older `load_seed.py` drops all tables and must not be used as a routine deployment start command.
+
+For durable SQLite storage, attach a Railway volume at `/data` and configure `DATABASE_URL=sqlite:////data/seatdesk.db`. Back up or migrate any existing database before switching paths. Volume configuration has not been verified.
+
+### Vercel frontend
+
+Deploy the static `web/` directory from the repository. Set the API base URL in `web/js/api.js` to:
+
+```javascript
+const API = 'https://seatdesk-production-9b638b9e.up.railway.app';
+```
+
+Redeploy after changes. Backend secrets belong on Railway, not in browser JavaScript or the Vercel frontend.
+
+### Live deployment verification (10 December 2026)
+
+| Check | Observed status |
+|---|---|
+| Railway `GET /health` | HTTP 200, `{"status":"ok"}` |
+| CORS preflight for `POST /auth/login` | HTTP 200; correct Vercel origin allowed |
+| Safe initialization script | Local execution returned `Database already initialized.` |
+| GitHub initialization update | Commit `aa50e7c` pushed to `main` |
+| Live `GET /trips` | Previously returned HTTP 500; successful retest not recorded |
+| Live `POST /auth/login` | Latest reported response HTTP 401; successful demo login not yet recorded |
+| Railway initialization / persistent volume | Not independently verified |
+| Browser F1–F10 | Full successful run not yet recorded |
+
+The HTTP 401 response confirms that the login endpoint is reachable, but does not establish that the deployed database contains valid demo credentials. Check the request payload and Railway database if correct demo credentials are rejected.
+
+Run these checks from PowerShell:
+
+```powershell
+curl.exe -i "https://seatdesk-production-9b638b9e.up.railway.app/health"
+curl.exe -i -H "Origin: https://seat-desk-tau.vercel.app" "https://seatdesk-production-9b638b9e.up.railway.app/trips"
+$body = @{email="aarav@mail.test"; password="SeatDesk@2026"} | ConvertTo-Json
+Invoke-RestMethod -Uri "https://seatdesk-production-9b638b9e.up.railway.app/auth/login" -Method Post -ContentType "application/json" -Body $body
+```
+
+Expected successful login: HTTP 200 with a bearer access token. Do not publish the token. For HTTP 500, inspect Railway deployment logs for the Python traceback.
 
 ## Endpoint table
 
@@ -64,9 +179,9 @@ To repeat automated verification, stop the server and run `python verify.py`. Th
 
 Dictionary lookup is expected constant time because hashing locates a bucket without scanning the list.
 
-## Verification log
+## Historical local verification log
 
-The following output was observed with FastAPI TestClient, SQLite and bcrypt 4.2.0. Status codes were asserted; the final revenue was asserted. Tokens are redacted. Browser checkpoints have not been executed in a real browser and must be recorded locally before submission.
+The following output is retained from the original README and was observed with FastAPI TestClient, SQLite and bcrypt 4.2.0. Status codes were asserted; the final revenue was asserted. Tokens are redacted. Browser checkpoints have not been executed in a real browser and must be recorded locally before submission.
 
 R3 interpretation: An inner join returns 46 distinct trips with bookings. COUNT(*) would give 1 for each empty trip because the left join produces a null-extended row, whereas COUNT(b.id) ignores NULL.
 
